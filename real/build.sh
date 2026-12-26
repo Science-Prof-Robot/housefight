@@ -10,7 +10,7 @@ const js=[r(b+"1-kit.js").replace(/function rbox\([\s\S]*?\n}\n/,"function rbox(
 const wasm=fs.readFileSync("../housefight.wasm").toString("base64");
 fs.writeFileSync("index.html",r(b+"index.src.html").replace("Cartoon look","Realistic look").replace("#d9785f","#2b2320").replace(/(<dt>E<\/dt>[^\n]*?<\/dl>)/,"$1<p class=\"credit\">People and motion capture: Microsoft Rocketbox (MIT). Sofa and plant: Darmstadt Graphics Group (CC BY 4.0). <a href=\"CREDITS.txt\">All credits</a></p>").replace("<circle id=\"ring\"","<g id=\"hitmark\" style=\"opacity:0\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\"><path d=\"M20 20l6 6M44 20l-6 6M20 44l6-6M44 44l-6-6\"/></g><circle id=\"ring\"").replace("</style>",()=>r("web/style.css")+"</style>\n<link rel=\"icon\" href=\"data:,\">").replace(/family=Lilita[^"]*?&display/,"family=Barlow+Condensed:wght@700&family=Barlow:wght@500;600&display").replace("__WASM__",()=>wasm).replace("__JS__",()=>js));
 '
-for n in room things max mia; do base64 -w0 assets/$n.glb > assets/$n.txt; done
+for n in room things max mia; do base64 < assets/$n.glb | tr -d "\n" > assets/$n.txt; done
 node -e '
 const fs=require("fs"),L=JSON.parse(fs.readFileSync("voices/lines.json","utf8")),d="assets/sound/",o={};
 const words=t=>t.replace(/\[[^\]]*\]\s*/g,"");
