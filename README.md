@@ -45,4 +45,4 @@ To add an item: a row in `kind` and `home` in `game/items.blood`, a name and rad
 
 ## Credits
 
-People and motion capture are from Microsoft Rocketbox (MIT). The sofa and plant are by Darmstadt Graphics Group (CC BY 4.0). See [real/CREDITS.txt](real/CREDITS.txt) for everything and [three-LICENSE.txt](three-LICENSE.txt) for three.js.
+People and motion capture are from Microsoft Rocketbox (MIT). Voices and sound effects were made with ElevenLabs. The sofa and plant are by Darmstadt Graphics Group (CC BY 4.0). See [real/CREDITS.txt](real/CREDITS.txt) for everything and [three-LICENSE.txt](three-LICENSE.txt) for three.js.

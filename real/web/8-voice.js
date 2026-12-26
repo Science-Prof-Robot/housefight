@@ -17,13 +17,13 @@ function unpack() {
   }))
 }
 { const start = wake; wake = () => { start(); unpack(); hum() } }
-function hum() { if (humming || !clips.room) return; humming = ac.createBufferSource(); const g = ac.createGain(); g.gain.value = .12; humming.buffer = clips.room.buf; humming.loop = true; humming.connect(g).connect(out); humming.start() }
+function hum() { if (humming || !clips.room) return; humming = ac.createBufferSource(); const g = ac.createGain(); g.gain.value = .12; humming.buffer = clips.room.buf; humming.loop = true; humming.connect(g).connect(out); humming.start(ac.currentTime) }
 /** Play a clip, from a spot in the room if one is given. False when it is not loaded. */
 function clip(k, vol = 1, at3 = null, speed = 1) {
   const c = clips[k]; if (!ac || !c) return null
   const s = ac.createBufferSource(), g = ac.createGain(), pan = ac.createStereoPanner(); s.buffer = c.buf; s.playbackRate.value = speed; g.gain.value = vol; s.connect(g).connect(pan).connect(out)
   if (at3) { const dx = at3[0] - who(0, 'x'), dz = at3[1] - who(0, 'z'), l = Math.hypot(dx, dz); pan.pan.value = l < .3 ? 0 : lim((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / l, -1, 1) * .65 }
-  s.start(); return s
+  s.start(ac.currentTime); return s
 }
 const oneOf = (stem, n) => stem + (1 + Math.random() * n | 0), spot = (x, z) => x === undefined ? null : [x, z]
 let hitAt = null
@@ -41,7 +41,7 @@ function yell(n, sort, rank = 1, exact) {
   const stem = `${WHO[n]}_${sort}_`, all = Object.keys(clips).filter(k => k.startsWith(stem)); if (!all.length) return 0
   let pick = exact === undefined ? all[Math.random() * all.length | 0] : stem + exact; if (exact === undefined && all.length > 1) while (pick === used[stem]) pick = all[Math.random() * all.length | 0]
   used[stem] = pick; const c = clips[pick]; if (!c) return 0
-  try { v.src?.stop() } catch {}
+  try { v.src?.stop(now) } catch {}
   const p = seat(n), far = p ? lim(1.2 - Math.hypot(who(1, 'x') - who(0, 'x'), who(1, 'z') - who(0, 'z')) / 12, .5, 1) : .8
   v.src = clip(pick, 1.5 * far, p ? [who(1, 'x'), who(1, 'z')] : null); v.at = now; v.rank = rank; v.env = c.env; v.free = now + c.buf.duration; quietAt = Math.max(quietAt, v.free)
   if (c.t) { $('said').replaceChildren(Object.assign(document.createElement('b'), { textContent: p ? LOOKS[n].name : 'You' }), ' ' + c.t); $('said').hidden = false; capT = Math.max(1.4, c.buf.duration + .5) }

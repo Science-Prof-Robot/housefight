@@ -8,6 +8,7 @@ Sofa: "Sheen Wood Leather Sofa", Khronos glTF Sample Assets, by Darmstadt Graphi
   CC BY 4.0. Resized and simplified. https://creativecommons.org/licenses/by/4.0/
 Plant: "Diffuse Transmission Plant", Khronos glTF Sample Assets, by Darmstadt Graphics Group.
   CC BY 4.0. Resized. https://creativecommons.org/licenses/by/4.0/
+Voices and sound effects: made with ElevenLabs (elevenlabs.io), premade voices Charlie and Lily.
 Vase: "Glass Vase with Flowers", Khronos glTF Sample Assets. CC0.
 Floor picture: hardwood2 from the three.js examples. MIT licence.
 three.js: Copyright (c) 2010-2025 three.js authors. MIT licence.
