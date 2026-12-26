@@ -1,6 +1,6 @@
 // ---- Sound, all synthesised --------------------------------------------------
 let ac, out, hush = false, noise
-function wake() {
+let wake = () => {
   if (ac) { ac.resume?.(); return }
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = hush ? 0 : .5
@@ -21,10 +21,10 @@ function hiss(f, len, vol, q = 1, to = f, type = 'bandpass', wait = 0) {
   s.connect(b).connect(g).connect(out); s.start(t, Math.random() * .5, len + .05)
 }
 const METAL = new Set([2, 7, 8, 12, 16]), SOFT = new Set([4, 9, 14, 17, 3])
-function knock(k, v) {
+let knock = (k, v) => {
   if (METAL.has(k)) for (const m of [1, 2.76, 5.4, 8.9]) tone((k === 2 ? 330 : 520) * m * rnd(1.04, .96), .5 / m ** .4, v * .28 / m ** .5)
   else if (SOFT.has(k)) hiss(320, .13, v * .9, .8, 120, 'lowpass')
   else { tone(rnd(420, 320), .07, v * .4, 'triangle', 160); hiss(1500, .05, v * .3) }
 }
-const smash = v => { hiss(3500, .35, v * .8, .6, 6500, 'highpass'); for (let i = 0; i < 9; i++) tone(rnd(5200, 1800), rnd(.22, .06), v * .16, 'sine', rnd(4000, 1700), rnd(.2)) }
-const thump = v => { tone(150, .2, v, 'sine', 42); hiss(700, .09, v * .6, .7, 200, 'lowpass') }
+let smash = v => { hiss(3500, .35, v * .8, .6, 6500, 'highpass'); for (let i = 0; i < 9; i++) tone(rnd(5200, 1800), rnd(.22, .06), v * .16, 'sine', rnd(4000, 1700), rnd(.2)) }
+let thump = v => { tone(150, .2, v, 'sine', 42); hiss(700, .09, v * .6, .7, 200, 'lowpass') }

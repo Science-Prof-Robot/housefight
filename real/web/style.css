@@ -27,3 +27,6 @@ legend{font-weight:600;color:#cfc5b6}
 #stick{border:1px solid rgba(255,255,255,.35);background:rgba(18,15,13,.35)}
 #cross[data-hit=head] #hitmark{stroke:#e9a23b}#cross[data-hit=no] #hitmark{stroke:#9aa4ad}
 .credit{font-size:12px;margin:.9em 0 0!important;color:#b9aea0}.credit a{color:inherit}
+#tips>div{background:rgba(18,15,13,.66);border:1px solid rgba(255,255,255,.22);border-radius:6px;font-weight:600}kbd{background:rgba(243,237,226,.92);color:#171311;border-radius:4px}#tips .on{background:var(--mustard);color:#171311}#said b{color:var(--mustard)}
+@media(max-width:1130px),(max-height:700px){#tips{font-size:12px;gap:4px;bottom:8px}#tips>div{padding:3px 7px 3px 4px}kbd{padding:0 5px;min-width:18px}#said{bottom:auto;top:78px;font-size:16px}#sound{bottom:auto;top:78px}}
+.touch #said{bottom:auto;top:78px;font-size:16px}

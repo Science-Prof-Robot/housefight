@@ -78,6 +78,8 @@ function person(n) {
       const up = world[b.parent.uuid] || (world[b.parent.uuid] = b.parent.isBone ? qt() : pq.clone()), w = world[b.uuid] ??= qt()
       if (want[k] && !(k.endsWith('Hand') && arms > .5)) { b.quaternion.copy(up).invert().multiply(want[k]); w.copy(want[k]) } else { if (R[k].fist) b.quaternion.copy(R[k].fist).slerp(R[k].l, j.open); else if (k.endsWith('Hand')) b.quaternion.copy(R[k].l); w.copy(up).multiply(b.quaternion) }
     }
+    // The mouth, from how loud they are shouting.
+    if (st.bones.MJaw && j.jaw > .01) { const b = st.bones.MJaw, up = world[b.parent.uuid] ?? pq; b.quaternion.copy(up).invert().multiply(qx.setFromAxisAngle(AX, j.jaw * .42)).multiply(up).multiply(R.MJaw.l) }
     // Where a held thing sits: the middle of the right fist, turned like the forearm.
     g.updateMatrixWorld(true); const f1 = st.bones.RFinger2.getWorldPosition(v3()), h = st.bones.RHand.getWorldPosition(v3())
     j.R.ha.position.copy(g.worldToLocal(h.lerp(f1, .75))); j.R.ha.quaternion.copy(rel(j.R.el))

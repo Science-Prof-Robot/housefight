@@ -17,6 +17,7 @@ The rules (throwing, bouncing, damage, blocking, the rival's AI) are written in 
 | Hold, then release | Wind up, then throw |
 | Right-click or Shift | Block |
 | E | Grab, or catch a throw in mid-air |
+| P, M | Pause, sound on or off |
 
 On a phone, the left thumb walks, the right thumb looks, and buttons do the rest.
 
@@ -37,6 +38,7 @@ npx serve public
 - `game/`: the rules and the rival, in Blood, with tests. `sh build.sh` tests and recompiles them (Blood 0.0.22, Clang and `wasm-ld`), then writes the first, cartoon version of the game to `index.html`.
 - `web/`: input, sound, the main loop and the cartoon look.
 - `real/`: the realistic look, which is the live one. It reuses the main loop, sound and page from `web/`.
+- `real/voices/`: every shouted line and sound effect, and the script that records them with ElevenLabs into `real/assets/sound/`. The game works without them.
 - `real/blender/` and `real/pack.mjs`: scripts that made the models, textures and baked light in `real/assets/`. They need Blender 5.3 as a Python module and the source files listed in the credits under `/tmp/assets`. You don't need them to build the game.
 
 To add an item: a row in `kind` and `home` in `game/items.blood`, a name and radius in `web/2-things.js`, a model function in `real/blender/things.py`, and its height in `real/web/2-things.js`.

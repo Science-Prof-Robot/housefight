@@ -150,12 +150,14 @@ $('sound').onclick = toggleSound
 let callT = 0; function call(t) { $('call').textContent = t; callT = 1.1 }
 
 // ---- What happened this step -------------------------------------------------
+let heard = () => {}   // the realistic version adds voices here
 let shake = 0, koAt = 0, lag = [1, 1]
 function hear(x, z) { return lim(1.15 - Math.hypot(x - who(0, 'x'), z - who(0, 'z')) / 11, .25, 1) }
 function events() {
   look(); const n = u32[at.game / 4 + 1]
   for (let i = 0; i < n; i++) {
     const o = at.log / 4 + i * 7, what = u32[o], w = u32[o + 1], a = f32[o + 2], b = f32[o + 3], x = f32[o + 4], y = f32[o + 5], z = f32[o + 6], v = hear(x, z)
+    heard(what, w, a, b, x, y, z)
     if (what === 1) { hiss(500, .22, .35 * v, 1.2, 1800); threw[w] = 1; if (w === 0) tally.thrown++ }
     if (what === 2) {
       if (w === 1) { tally.hits++; shout(b === 2 ? 'HEAD!' : a > 6 && lastKind[1] !== undefined ? NOISE[lastKind[1]] : 'POW', x, y + .15, z, b === 2 ? 1.25 : 1, b === 2 ? '#e5383b' : '#f7b32b'); burst(x, y, z, 0xf7b32b, 6, 2, .6) }
@@ -229,9 +231,13 @@ function hud(dt) {
   $('hurt').style.opacity = Math.max(lim(.85 - who(0, 'hurt') * 1.6, 0, 1), h < 25 && h > 0 ? .22 + Math.sin(performance.now() / 220) * .1 : 0)
   const dx = who(1, 'x') - who(0, 'x'), dz = who(1, 'z') - who(0, 'z'); let a = Math.atan2(-dx, -dz) - yaw; a = Math.atan2(Math.sin(a), Math.cos(a))
   $('where').hidden = Math.abs(a) < .62 || mode !== 'fight' || phase() > 0; $('where').style.transform = `rotate(${-a}rad)`
+  // Light up the keys that are down, and dim what cannot be done right now.
+  const lit = { move: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some(k => keys.has(k)), jump: keys.has('Space'), grab: free0 && mouse.hit, throw: c > 0, block: mouse.guard || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyQ'), take: grabTap > 0 }
+  for (const e of $('tips').children) { const k = e.dataset.k; e.classList.toggle('on', !!lit[k]); e.classList.toggle('off', k === 'throw' ? free0 : k === 'grab' ? !free0 : k === 'take' ? aim === EMPTY : false) }
+  put('tipGrab', free0 && aim !== EMPTY ? 'Grab' : 'Punch')
   callT -= dt; $('call').style.opacity = lim(callT * 3, 0, 1); $('call').style.transform = `scale(${1 + Math.max(0, callT - .9) * 2.5})`
 }
-function frame(dt, now) {
+let frame = (dt, now) => {
   const t = now / 1000; look()
   if (mode === 'menu') {
     // The poster: both of them squaring up on the dining table.

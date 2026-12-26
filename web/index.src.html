@@ -42,7 +42,11 @@ legend{font-weight:800;padding:0;margin-bottom:6px}
 #cross{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px}
 #cross circle{fill:none;stroke-width:5}
 #prompt{position:absolute;left:50%;top:calc(50% + 120px);transform:translateX(-50%);background:var(--cream);border:3px solid var(--ink);border-radius:12px;padding:4px 14px;font-weight:800;white-space:nowrap}
-#held{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);color:#fff;font:400 24px/1.1 "Lilita One",Impact,sans-serif;text-shadow:0 2px 0 var(--ink),0 0 6px var(--ink);text-align:center;white-space:nowrap}
+#held{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);color:#fff;font:400 24px/1.1 "Lilita One",Impact,sans-serif;text-shadow:0 2px 0 var(--ink),0 0 6px var(--ink);text-align:center;white-space:nowrap}
+#tips{position:absolute;left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;font-size:14px;font-weight:700}#tips>div{display:flex;align-items:center;gap:4px;padding:4px 10px 4px 5px;background:var(--cream);border:2px solid var(--ink);border-radius:10px;transition:opacity .15s}
+kbd{font:inherit;min-width:24px;text-align:center;padding:1px 6px;border-radius:6px;background:var(--ink);color:#fff}#tips .off{opacity:.5}#tips .on{background:var(--mustard)}.touch #tips{display:none}
+#said{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);max-width:min(640px,88vw);padding:4px 14px;border-radius:8px;background:#0f0d0cb8;color:#fff;font-size:19px;font-weight:600;text-align:center}#said b{color:var(--mustard);margin-right:4px}
+#stick b{position:absolute;inset:auto 0 -26px;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 4px #000}
 #hurt{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,#d0102a 130%);opacity:0}
 #where{position:absolute;left:50%;top:50%;width:0;height:0}
 #where i{position:absolute;left:-15px;top:-150px;border:15px solid transparent;border-bottom:22px solid var(--red);border-top:0;filter:drop-shadow(0 0 2px #fff)}
@@ -53,7 +57,7 @@ legend{font-weight:800;padding:0;margin-bottom:6px}
 #over .stats b{display:block;font:400 32px/1.1 "Lilita One",Impact,sans-serif}
 #over .stats span{font-size:14px}
 .plain{background:none;text-decoration:underline;width:100%;font-weight:800;margin-top:6px}
-#sound{position:fixed;right:14px;bottom:14px;background:var(--cream);border:3px solid var(--ink);border-radius:12px;padding:4px 12px;font-weight:800;font-size:14px}
+#sound{position:fixed;right:14px;bottom:64px;background:var(--cream);border:3px solid var(--ink);border-radius:12px;padding:4px 12px;font-weight:800;font-size:14px}
 #pads button{position:fixed;border-radius:50%;width:76px;height:76px;background:#fff4dccc;border:3px solid var(--ink);font-weight:800;font-size:14px;touch-action:none}
 #bAct{right:20px;bottom:92px;width:100px!important;height:100px!important;background:#e5383bdd!important;color:#fff}
 #bJump{right:130px;bottom:70px}#bGuard{right:36px;bottom:204px}
@@ -77,10 +81,12 @@ legend{font-weight:800;padding:0;margin-bottom:6px}
   <div id="where" hidden><i></i></div>
   <svg id="cross" viewBox="0 0 64 64"><circle cx="32" cy="32" r="4" style="fill:#fff;stroke:#2a1a2e;stroke-width:2"/><circle id="ring" cx="32" cy="32" r="24" stroke="#f7b32b" stroke-dasharray="0 151" transform="rotate(-90 32 32)"/></svg>
   <div id="prompt" hidden></div>
+  <div id="said" hidden></div>
   <div id="held"></div>
+  <div id="tips"><div data-k="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>Move</div><div data-k="look"><kbd>Mouse</kbd>Look</div><div data-k="jump"><kbd>Space</kbd>Jump</div><div data-k="grab"><kbd>Click</kbd><span id="tipGrab">Punch</span></div><div data-k="throw"><kbd>Hold click</kbd>Let go to throw</div><div data-k="block"><kbd>Right-click</kbd>Block</div><div data-k="take"><kbd>E</kbd>Grab or catch</div><div data-k="pause"><kbd>P</kbd>Pause</div></div>
   <div id="call" class="big"></div>
 </div>
-<div id="pads" hidden><div id="stick"><i></i></div><button id="bAct">Grab</button><button id="bJump">Jump</button><button id="bGuard">Block</button></div>
+<div id="pads" hidden><div id="stick"><i></i><b>Move</b></div><button id="bAct">Grab</button><button id="bJump">Jump</button><button id="bGuard">Block</button></div>
 <section id="menu" class="panel">
   <h1>Housefight</h1>
   <p>Grab anything that isn't nailed down and throw it. First one out of health loses.</p>
