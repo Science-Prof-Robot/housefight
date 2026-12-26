@@ -46,3 +46,11 @@ To add an item: a row in `kind` and `home` in `game/items.blood`, a name and rad
 ## Credits
 
 People and motion capture are from Microsoft Rocketbox (MIT). Voices and sound effects were made with ElevenLabs. The sofa and plant are by Darmstadt Graphics Group (CC BY 4.0). See [real/CREDITS.txt](real/CREDITS.txt) for everything and [three-LICENSE.txt](three-LICENSE.txt) for three.js.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Models, textures, motion capture and sounds keep the licences listed in [real/CREDITS.txt](real/CREDITS.txt).
+
+## Author
+
+Made by Ashish Dogra: [LinkedIn](https://www.linkedin.com/in/ashish-dogra-22510911a/), [X](https://x.com/ashishdogradir).
