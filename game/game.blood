@@ -1,0 +1,450 @@
+namespace housefight
+
+const GRAVITY: f32 = 12.0
+const GRAVITY_ITEM: f32 = 7.0
+const EYE: f32 = 1.58
+const NOBODY: u32 = 9
+const EMPTY: u32 = 999
+const STEP: f32 = 0.008333334
+
+const PLAYER: u64 = 0
+const RIVAL: u64 = 1
+
+/// Someone in the fight. JavaScript reads this layout: 20 four-byte fields.
+@derive(Copy, Default)
+@repr(C)
+pub struct Fighter {
+    x: f32, y: f32, z: f32,
+    vx: f32, vy: f32, vz: f32,
+    yaw: f32, pitch: f32,
+    health: f32, stamina: f32,
+    held: u32,       // item index, or EMPTY
+    charge: f32,     // 0..1 while winding up a throw
+    swing: f32,      // seconds since the last throw or punch
+    stun: f32,       // seconds left reeling
+    guard: u32,      // 1 while blocking
+    ground: u32,     // 1 while standing on something
+    hurt: f32,       // seconds since last hit
+    side: f32,       // which fist: -1 or 1
+    pace: f32,       // distance walked, for the walk cycle
+    winded: u32,     // 1 while too tired to block
+}
+
+/// 14 four-byte fields.
+@derive(Copy, Default)
+@repr(C)
+pub struct Game {
+    phase: u32,      // 0 fighting, 1 player won, 2 player lost
+    events: u32,
+    level: u32,      // 0 easy, 1 normal, 2 hard
+    rolls: u32,
+    seed: u32,
+    time: f32,
+    spare: f32,      // time not yet simulated
+    // The rival's mind.
+    want: u32,       // item it is after, or EMPTY
+    think: f32,      // seconds until it plans again
+    aim: f32,        // seconds it still wants to line up a throw
+    strafe: f32,
+    walk_x: f32,
+    walk_z: f32,
+    dodge: f32,      // cooldown
+}
+
+/// What the page has to show or play. 7 four-byte fields.
+@derive(Copy, Default)
+@repr(C)
+pub struct Event { what: u32, who: u32, a: f32, b: f32, x: f32, y: f32, z: f32 }
+
+const THROWN: u32 = 1
+const HIT: u32 = 2
+const SMASHED: u32 = 3
+const BOUNCED: u32 = 4
+const GRABBED: u32 = 5
+const PUNCHED: u32 = 6
+const BLOCKED: u32 = 7
+const KNOCKED_OUT: u32 = 8
+const RETURNED: u32 = 9
+const LANDED: u32 = 10
+const CAUGHT: u32 = 11
+
+/// One frame of controls, for the player or the rival.
+@derive(Copy, Default)
+struct Intent {
+    x: f32, z: f32,  // where to walk, in world space, at most length 1
+    jump: bool, attack: bool, grab: bool, guard: bool,
+}
+
+fn emit(mut g: Game, mut log: [Event], e: Event) {
+    let i = g.events.to_u64()
+    if i < log.len() {
+        log[i] = e
+        g.events += 1
+    }
+}
+
+fn roll(mut g: Game) -> f32 {
+    g.rolls += 1
+    let word = std.rand.splitmix_word(g.seed.to_u64(), g.rolls.to_u64())
+    (word % 10000).to_f32() / 10000.0
+}
+
+fn spread(mut g: Game) -> f32 { roll(mut g) * 2.0 - 1.0 }
+
+fn set_up(mut g: Game, mut people: [Fighter], mut items: [Item], seed: u32, level: u32) {
+    g = Game { level, seed, want: EMPTY, strafe: 1.0, aim: 1.0, think: 0.6, ..Game.default() }
+    for who in 0..people.len() {
+        let z = if who == PLAYER { 3.2f32 } else { -2.9f32 }
+        people[who] = Fighter {
+            x: -0.7, z, yaw: if who == PLAYER { 0.0f32 } else { PI },
+            health: 100.0, stamina: 1.0, held: EMPTY,
+            swing: 9.0, hurt: 9.0, side: 1.0, ground: 1,
+            ..Fighter.default()
+        }
+    }
+    for i in 0..items.len() { put_home(mut items[i], i) }
+}
+
+fn hurt(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], who: u64, damage: f32, at: Event) {
+    let f = people[who]
+    // A raised guard only covers the front.
+    let facing = -sin(f.yaw) * (at.x - f.x) - cos(f.yaw) * (at.z - f.z)
+    let taken = damage
+    if f.guard == 1 && facing > 0.0 {
+        taken = damage * 0.3
+        f.stamina -= 0.22
+        emit(mut g, mut log, Event { what: BLOCKED, who: who.to_u32(), a: taken, ..at })
+    } else {
+        f.stun = high(f.stun, clamp(damage * 0.022, 0.1, 0.5))
+        f.charge = 0.0
+        // A heavy blow knocks whatever they hold out of their hands.
+        if damage >= 16.0 && f.held != EMPTY {
+            let i = f.held.to_u64()
+            items[i].state = FLYING
+            items[i].live = 0
+            items[i].owner = NOBODY
+            items[i].vx = 0.0
+            items[i].vy = 1.5
+            items[i].vz = 0.0
+            f.held = EMPTY
+        }
+        emit(mut g, mut log, Event { what: HIT, who: who.to_u32(), a: taken, ..at })
+    }
+    f.hurt = 0.0
+    f.health = high(f.health - taken, 0.0)
+    people[who] = f
+    if f.health <= 0.0 && g.phase == 0 {
+        g.phase = if who == RIVAL { 1 } else { 2 }
+        emit(mut g, mut log, Event { what: KNOCKED_OUT, who: who.to_u32(), ..at })
+    }
+}
+
+/// The item `who` could pick up now: near, and in front of them. Something
+/// flying at them counts, which makes it a catch.
+fn reachable(people: [Fighter], items: [Item], who: u64) -> u32 {
+    let f = people[who]
+    let best = EMPTY
+    let score = 99.0f32
+    let cp = cos(f.pitch)
+    let lx = -sin(f.yaw) * cp
+    let ly = sin(f.pitch)
+    let lz = -cos(f.yaw) * cp
+    for i in 0..items.len() {
+        let it = items[i]
+        if it.state == HELD || it.state == BROKEN { continue }
+        if it.state == FLYING && it.owner == who.to_u32() && it.age < 0.6 { continue }
+        let dx = it.x - f.x
+        let dy = it.y - f.y - EYE
+        let dz = it.z - f.z
+        let flat = length(dx, dz)
+        let range = if it.live == 1 { 1.9f32 } else { 1.65f32 }
+        if flat > range || dy > 0.9 { continue }
+        let d = high(std.f32.sqrt(sq(flat) + sq(dy)), 0.01)
+        let dot = (dx * lx + dy * ly + dz * lz) / d
+        // Looking straight at it wins; otherwise anything ahead will do.
+        let ahead = if flat < 0.45 { 1.0f32 } else { (dx * -sin(f.yaw) + dz * -cos(f.yaw)) / flat }
+        if ahead < 0.45 { continue }
+        let s = d * 0.35 + (1.0f32 - dot) * 2.0 - it.live.to_f32() * 2.0
+        if s < score {
+            score = s
+            best = i.to_u32()
+        }
+    }
+    best
+}
+
+fn grab(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], who: u64) {
+    if people[who].held != EMPTY { return }
+    let i = reachable(people, items, who)
+    if i == EMPTY { return }
+    let it = items[i.to_u64()]
+    let what = if it.live == 1 { CAUGHT } else { GRABBED }
+    emit(mut g, mut log, Event { what, who: who.to_u32(), a: it.kind.to_f32(), x: it.x, y: it.y, z: it.z, ..Event.default() })
+    items[i.to_u64()].state = HELD
+    items[i.to_u64()].live = 0
+    items[i.to_u64()].owner = who.to_u32()
+    people[who].held = i
+    people[who].charge = 0.0
+}
+
+/// Let go of the held item at velocity (vx, vy, vz).
+fn launch(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], who: u64, vx: f32, vy: f32, vz: f32) {
+    let f = people[who]
+    if f.held == EMPTY { return }
+    let i = f.held.to_u64()
+    let s = sin(f.yaw)
+    let c = cos(f.yaw)
+    let it = items[i]
+    it.state = FLYING
+    it.live = 1
+    it.owner = who.to_u32()
+    it.age = 0.0
+    it.x = clamp(f.x + c * 0.2 - s * 0.35, -5.8, 5.8)
+    it.y = f.y + EYE - 0.08
+    it.z = clamp(f.z - s * 0.2 - c * 0.35, -4.3, 4.3)
+    it.vx = vx
+    it.vy = vy
+    it.vz = vz
+    it.power = std.f32.sqrt(sq(vx) + sq(vy) + sq(vz))
+    items[i] = it
+    people[who].held = EMPTY
+    people[who].charge = 0.0
+    people[who].swing = 0.0
+    emit(mut g, mut log, Event { what: THROWN, who: who.to_u32(), a: it.kind.to_f32(), b: it.power, x: it.x, y: it.y, z: it.z })
+}
+
+fn throw_speed(k: u32, charge: f32) -> f32 { (8.0f32 + 9.0f32 * charge) * kind(k).speed }
+
+/// Throw along the view, so the item meets the crosshair a few metres out.
+fn throw_ahead(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], who: u64) {
+    let f = people[who]
+    if f.held == EMPTY { return }
+    let speed = throw_speed(items[f.held.to_u64()].kind, f.charge)
+    let cp = cos(f.pitch)
+    let s = sin(f.yaw)
+    let c = cos(f.yaw)
+    let reach = 6.0f32
+    let drop = GRAVITY_ITEM * sq(reach / speed) / 2.0
+    let dx = -s * cp * reach - (c * 0.2 - s * 0.35)
+    let dy = sin(f.pitch) * reach + 0.08 + drop
+    let dz = -c * cp * reach - (-s * 0.2 - c * 0.35)
+    let l = std.f32.sqrt(sq(dx) + sq(dy) + sq(dz))
+    launch(mut g, mut people, mut items, mut log, who, dx / l * speed, dy / l * speed, dz / l * speed)
+}
+
+fn punch(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], who: u64) {
+    if people[who].swing < 0.42 { return }
+    let other = 1 - who
+    people[who].swing = 0.0
+    people[who].side = -people[who].side
+    let f = people[who]
+    let o = people[other]
+    let dx = o.x - f.x
+    let dz = o.z - f.z
+    let d = high(length(dx, dz), 0.01)
+    let ahead = (-sin(f.yaw) * dx - cos(f.yaw) * dz) / d
+    let landed = d < 1.35 && ahead > 0.6 && abs(o.y - f.y) < 1.1
+    emit(mut g, mut log, Event { what: PUNCHED, who: who.to_u32(), a: if landed { 1.0f32 } else { 0.0f32 }, x: f.x, y: f.y + 1.4, z: f.z, ..Event.default() })
+    if landed {
+        people[other].vx += dx / d * 3.0
+        people[other].vz += dz / d * 3.0
+        hurt(mut g, mut people, mut items, mut log, other, 5.0, Event { x: o.x - dx / d * 0.25, y: o.y + 1.4, z: o.z - dz / d * 0.25, ..Event.default() })
+    }
+}
+
+/// Walk, jump, fall, and stay out of the furniture.
+fn move_body(mut f: Fighter, want: Intent, dt: f32) -> bool {
+    let speed = 3.7f32
+    if f.guard == 1 { speed = 1.7 }
+    if f.charge > 0.0 { speed = 2.7 }
+    if f.stun > 0.0 { speed = 0.6 }
+    let grip = if f.ground == 1 { 11.0f32 } else { 3.0f32 }
+    let k = clamp(grip * dt, 0.0, 1.0)
+    f.vx += (want.x * speed - f.vx) * k
+    f.vz += (want.z * speed - f.vz) * k
+    if want.jump && f.ground == 1 && f.stun <= 0.0 {
+        f.vy = 5.0
+        f.ground = 0
+    }
+    f.vy -= GRAVITY * dt
+    f.x = clamp(f.x + f.vx * dt, 0.3f32 - HALF_X, HALF_X - 0.3)
+    f.z = clamp(f.z + f.vz * dt, 0.3f32 - HALF_Z, HALF_Z - 0.3)
+    f.y += f.vy * dt
+    // Mind your head: jumping on the counter bumps the ceiling.
+    if f.y > CEILING - 1.75 {
+        f.y = CEILING - 1.75
+        f.vy = low(f.vy, 0.0)
+    }
+    let r = 0.24f32
+    let floor = 0.0f32
+    for i in 0..SOLID_COUNT {
+        let s = solid(i)
+        let px = f.x - clamp(f.x, s.x - s.hx, s.x + s.hx)
+        let pz = f.z - clamp(f.z, s.z - s.hz, s.z + s.hz)
+        let d2 = sq(px) + sq(pz)
+        if d2 >= r * r { continue }
+        if f.y > s.y1 - 0.12 {
+            floor = high(floor, s.y1)
+            continue
+        }
+        if d2 > 0.0000001 {
+            let d = std.f32.sqrt(d2)
+            f.x += px / d * (r - d)
+            f.z += pz / d * (r - d)
+        } else {
+            // Right inside: leave by the nearest side.
+            let ox = s.hx + r - abs(f.x - s.x)
+            let oz = s.hz + r - abs(f.z - s.z)
+            if ox < oz {
+                f.x += if f.x > s.x { ox } else { -ox }
+            } else {
+                f.z += if f.z > s.z { oz } else { -oz }
+            }
+        }
+    }
+    f.x = clamp(f.x, 0.3f32 - HALF_X, HALF_X - 0.3)
+    f.z = clamp(f.z, 0.3f32 - HALF_Z, HALF_Z - 0.3)
+    let was = f.ground
+    if f.y <= floor {
+        f.y = floor
+        let thud = f.vy < -2.0 && was == 0
+        f.vy = 0.0
+        f.ground = 1
+        f.pace += length(f.vx, f.vz) * dt
+        return thud
+    }
+    if f.y > floor + 0.03 { f.ground = 0 }
+    false
+}
+
+/// The time-driven parts of a fighter, then what they are trying to do.
+fn act(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], who: u64, want: Intent, dt: f32) {
+    people[who].swing += dt
+    people[who].hurt += dt
+    people[who].stun = high(people[who].stun - dt, 0.0)
+    let f = people[who]
+    if f.stamina <= 0.0 { people[who].winded = 1 }
+    if f.stamina > 0.35 { people[who].winded = 0 }
+    let blocking = want.guard && f.stun <= 0.0 && people[who].winded == 0 && f.charge <= 0.0
+    people[who].guard = if blocking { 1 } else { 0 }
+    people[who].stamina = clamp(f.stamina + if blocking { -0.3f32 * dt } else { 0.3f32 * dt }, 0.0, 1.0)
+    if move_body(mut people[who], want, dt) {
+        emit(mut g, mut log, Event { what: LANDED, who: who.to_u32(), x: f.x, y: f.y, z: f.z, ..Event.default() })
+    }
+    if f.stun > 0.0 || blocking { return }
+    if want.grab { grab(mut g, mut people, mut items, mut log, who) }
+    if f.held == EMPTY {
+        if want.attack && people[who].held == EMPTY { punch(mut g, mut people, mut items, mut log, who) }
+    } else if want.attack {
+        // Hands need a moment after a throw before the next wind-up.
+        if f.swing > 0.3 { people[who].charge = low(f.charge + dt / 0.7, 1.0) }
+    } else if f.charge > 0.0 && who == PLAYER {
+        throw_ahead(mut g, mut people, mut items, mut log, who)
+    }
+}
+
+fn separate(mut people: [Fighter]) {
+    let dx = people[1].x - people[0].x
+    let dz = people[1].z - people[0].z
+    let d = length(dx, dz)
+    if d >= 0.62 || d < 0.001 || abs(people[1].y - people[0].y) > 1.5 { return }
+    let push = (0.62f32 - d) / 2.0
+    people[0].x -= dx / d * push
+    people[0].z -= dz / d * push
+    people[1].x += dx / d * push
+    people[1].z += dz / d * push
+}
+
+/// 0 for a miss, 1 for the body, 2 for the head.
+fn touches(f: Fighter, it: Item) -> u32 {
+    let r = kind(it.kind).radius * 0.8
+    let flat = length(it.x - f.x, it.z - f.z)
+    let dy = it.y - f.y - EYE
+    if sq(flat) + sq(dy) < sq(r + 0.19) { return 2 }
+    if flat < r + 0.29 && it.y > f.y && it.y < f.y + 1.42 + r { return 1 }
+    0
+}
+
+fn move_item(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], i: u64, dt: f32) {
+    let it = items[i]
+    if it.state == REST { return }
+    if it.state == HELD {
+        let f = people[it.owner.to_u64()]
+        items[i].x = f.x
+        items[i].y = f.y + 1.2
+        items[i].z = f.z
+        return
+    }
+    if it.state == BROKEN {
+        items[i].age += dt
+        if it.age > 11.0 {
+            put_home(mut items[i], i)
+            emit(mut g, mut log, Event { what: RETURNED, who: i.to_u32(), a: it.kind.to_f32(), x: it.home_x, y: it.home_y, z: it.home_z, ..Event.default() })
+        }
+        return
+    }
+    let k = kind(it.kind)
+    let knock = fly(mut it, dt)
+    let speed = std.f32.sqrt(sq(it.vx) + sq(it.vy) + sq(it.vz))
+    if it.live == 1 {
+        for who in 0..people.len() {
+            if who.to_u32() == it.owner { continue }
+            let where = touches(people[who], it)
+            if where == 0 { continue }
+            let damage = k.damage * clamp(speed / 14.0, 0.3, 1.25)
+            if where == 2 { damage *= 1.5 }
+            if g.phase == 0 {
+                hurt(mut g, mut people, mut items, mut log, who, damage, Event { b: where.to_f32(), x: it.x, y: it.y, z: it.z, ..Event.default() })
+            }
+            people[who].vx += it.vx * 0.2
+            people[who].vz += it.vz * 0.2
+            it.live = 0
+            it.vx *= -0.2
+            it.vz *= -0.2
+            it.vy = 1.2
+            if k.breaks { knock = 99.0 }
+            break
+        }
+    }
+    if knock > 1.2 {
+        let e = Event { who: i.to_u32(), a: it.kind.to_f32(), b: knock, x: it.x, y: it.y, z: it.z, ..Event.default() }
+        if k.breaks && knock > 4.5 {
+            it.state = BROKEN
+            it.live = 0
+            it.age = 0.0
+            emit(mut g, mut log, Event { what: SMASHED, ..e })
+        } else {
+            emit(mut g, mut log, Event { what: BOUNCED, ..e })
+        }
+    }
+    // One good ricochet still counts; a slow roll does not.
+    if speed < 4.5 { it.live = 0 }
+    if it.state == FLYING && speed < 0.45 && supported(it) {
+        it.state = REST
+        it.live = 0
+        it.vx = 0.0
+        it.vy = 0.0
+        it.vz = 0.0
+    }
+    items[i] = it
+}
+
+fn tick(mut g: Game, mut people: [Fighter], mut items: [Item], mut log: [Event], player: Intent, dt: f32) {
+    g.time += dt
+    let idle = Intent.default()
+    if g.phase == 0 {
+        act(mut g, mut people, mut items, mut log, PLAYER, player, dt)
+        let plan = decide(mut g, mut people, mut items, mut log, dt)
+        act(mut g, mut people, mut items, mut log, RIVAL, plan, dt)
+    } else {
+        for who in 0..2u64 {
+            people[who].charge = 0.0
+            people[who].guard = 0
+            people[who].swing += dt
+            people[who].hurt += dt
+            move_body(mut people[who], idle, dt)
+        }
+    }
+    separate(mut people)
+    for i in 0..items.len() { move_item(mut g, mut people, mut items, mut log, i, dt) }
+}

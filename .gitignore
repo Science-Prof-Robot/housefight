@@ -1,0 +1,9 @@
+node_modules/
+public/
+.blood/
+.wrangler/
+__pycache__/
+/index.html
+real/index.html
+real/*.min.js
+real/assets/*.txt

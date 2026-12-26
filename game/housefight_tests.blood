@@ -1,0 +1,138 @@
+namespace housefight
+
+struct Arena { g: Game, people: Vec<Fighter>, items: Vec<Item>, log: Vec<Event> }
+
+fn arena(seed: u32, level: u32) -> Arena {
+    let a = Arena {
+        g: Game.default(),
+        people: Vec.filled<Fighter>(2, Fighter.default()),
+        items: Vec.filled<Item>(ITEM_COUNT, Item.default()),
+        log: Vec.filled<Event>(64, Event.default()),
+    }
+    set_up(mut a.g, mut a.people, mut a.items, seed, level)
+    a
+}
+
+fn step(mut a: Arena, want: Intent) {
+    a.g.events = 0
+    tick(mut a.g, mut a.people, mut a.items, mut a.log, want, STEP)
+}
+
+fn near(a: f32, b: f32, by: f32) -> bool { abs(a - b) < by }
+
+test "trigonometry is close enough to aim with" {
+    assert near(sin(PI / 6.0), 0.5, 0.0005)
+    assert near(cos(PI), -1.0, 0.0005)
+    assert near(sin(7.0), 0.65699, 0.001)
+    assert near(atan2(1.0, 1.0), PI / 4.0, 0.001)
+    assert near(atan2(1.0, -0.5), 2.0344, 0.006)
+    assert near(yaw_to(0.0, -1.0), 0.0, 0.001)
+    assert near(yaw_to(-1.0, 0.0), PI / 2.0, 0.001)
+}
+
+test "nothing starts inside the furniture" {
+    let a = arena(1, 1)
+    for i in 0..ITEM_COUNT {
+        let it = a.items[i]
+        assert supported(it)
+        for j in 0..SOLID_COUNT {
+            let s = solid(j)
+            let r = kind(it.kind).radius - 0.01
+            let inside = abs(it.x - s.x) < s.hx && abs(it.z - s.z) < s.hz && it.y - r < s.y1 && it.y + r > s.y0
+            assert !inside
+        }
+    }
+    assert walkable(a.people[0].x, a.people[0].z)
+    assert walkable(a.people[1].x, a.people[1].z)
+}
+
+test "the rival can walk to every item" {
+    for i in 0..ITEM_COUNT {
+        let p = home(i)
+        let x = -0.7f32
+        let z = -2.9f32
+        let n: u64 = 0
+        while length(p.x - x, p.z - z) >= 1.4 && n < 200 {
+            let way = route(x, z, p.x, p.z, 1.15)
+            x += way.0 * 0.1
+            z += way.1 * 0.1
+            n += 1
+        }
+        assert n < 200
+    }
+}
+
+test "an aimed pan hurts, and a head shot hurts more" {
+    let took = Vec.new<f32>()
+    for shot in 0..2u64 {
+        let a = arena(1, 0)
+        // Stand them face to face in the open.
+        a.people[0].x = -1.0
+        a.people[0].z = 2.0
+        a.people[1].x = -1.0
+        a.people[1].z = -1.0
+        a.people[0].held = 25
+        a.items[25].state = HELD
+        a.items[25].owner = 0
+        a.people[0].charge = 1.0
+        a.people[0].pitch = if shot == 0 { -0.17f32 } else { 0.0f32 }
+        throw_ahead(mut a.g, mut a.people, mut a.items, mut a.log, PLAYER)
+        for _ in 0..60u64 { move_item(mut a.g, mut a.people, mut a.items, mut a.log, 25, STEP) }
+        took.push(100.0f32 - a.people[1].health)
+    }
+    assert took[0] > 10.0
+    assert took[1] > took[0] * 1.3
+}
+
+test "a raised guard softens a blow from the front only" {
+    let a = arena(1, 0)
+    a.people[0].guard = 1
+    let front = Event { x: a.people[0].x, y: 1.0, z: a.people[0].z - 1.0, ..Event.default() }
+    let back = Event { z: a.people[0].z + 1.0, ..front }
+    hurt(mut a.g, mut a.people, mut a.items, mut a.log, PLAYER, 10.0, front)
+    assert near(a.people[0].health, 97.0, 0.01)
+    hurt(mut a.g, mut a.people, mut a.items, mut a.log, PLAYER, 10.0, back)
+    assert near(a.people[0].health, 87.0, 0.01)
+}
+
+test "the rival beats someone who just stands there" {
+    for level in 0..3u32 {
+        let a = arena(7 + level, level)
+        let n: u64 = 0
+        while a.g.phase == 0 && n < 120 * 180 {
+            step(mut a, Intent.default())
+            n += 1
+        }
+        assert a.g.phase == 2
+    }
+}
+
+test "any mashing keeps the fight in the room and health falling" (seed: u64, mut random: std.Tape) {
+    let a = arena(seed.to_u32(), random.pick(3).to_u32())
+    let last0 = 100.0f32
+    let last1 = 100.0f32
+    for _ in 0..40u64 {
+        let want = Intent {
+            x: random.pick(3).to_f32() - 1.0,
+            z: random.pick(3).to_f32() - 1.0,
+            jump: random.pick(3) == 0,
+            attack: random.pick(2) == 0,
+            grab: random.pick(2) == 0,
+            guard: random.pick(5) == 0,
+        }
+        a.people[0].yaw = random.pick(628).to_f32() / 100.0 - PI
+        for _ in 0..30u64 { step(mut a, want) }
+        assert a.people[0].health <= last0 && a.people[1].health <= last1
+        last0 = a.people[0].health
+        last1 = a.people[1].health
+        for i in 0..ITEM_COUNT {
+            let it = a.items[i]
+            assert abs(it.x) <= HALF_X && abs(it.z) <= HALF_Z && it.y >= 0.0 && it.y <= CEILING
+        }
+        for who in 0..2u64 {
+            let f = a.people[who]
+            assert abs(f.x) < HALF_X && abs(f.z) < HALF_Z && f.y >= 0.0 && f.y < CEILING
+            if f.held != EMPTY { assert a.items[f.held.to_u64()].state == HELD }
+        }
+    }
+}

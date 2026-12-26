@@ -1,0 +1,50 @@
+namespace housefight
+
+// The wasm32-unknown-unknown target has no libm, so the few curves the game
+// needs live here. Angles are in radians; yaw 0 looks down -z.
+
+const PI: f32 = 3.1415927
+
+fn sq(x: f32) -> f32 { x * x }
+
+fn abs(x: f32) -> f32 { if x < 0.0 { -x } else { x } }
+
+fn low(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+fn high(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+fn clamp(x: f32, a: f32, b: f32) -> f32 { if x < a { a } else if x > b { b } else { x } }
+
+/// Bring an angle into -PI..PI.
+fn wrap_angle(a: f32) -> f32 {
+    let t = a / (2.0f32 * PI) + 0.5
+    (t - std.f32.floor(t) - 0.5) * 2.0 * PI
+}
+
+fn sin(a: f32) -> f32 {
+    let x = wrap_angle(a)
+    if x > PI / 2.0 { x = PI - x }
+    if x < -PI / 2.0 { x = -PI - x }
+    let s = x * x
+    x * (1.0f32 - s / 6.0 * (1.0f32 - s / 20.0 * (1.0f32 - s / 42.0 * (1.0f32 - s / 72.0))))
+}
+
+fn cos(a: f32) -> f32 { sin(a + PI / 2.0) }
+
+/// Four-quadrant arctangent, good to about 0.002 radians.
+fn atan2(y: f32, x: f32) -> f32 {
+    let ax = abs(x)
+    let ay = abs(y)
+    let big = high(ax, ay)
+    if big < 0.000001 { return 0.0 }
+    let t = low(ax, ay) / big
+    let r = t * (PI / 4.0 + 0.273f32 * (1.0f32 - t))
+    if ay > ax { r = PI / 2.0 - r }
+    if x < 0.0 { r = PI - r }
+    if y < 0.0 { -r } else { r }
+}
+
+fn length(x: f32, z: f32) -> f32 { std.f32.sqrt(x * x + z * z) }
+
+/// The yaw that faces along (dx, dz).
+fn yaw_to(dx: f32, dz: f32) -> f32 { atan2(-dx, -dz) }

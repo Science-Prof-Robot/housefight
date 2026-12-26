@@ -1,0 +1,194 @@
+namespace housefight
+
+/// How one kind of household item flies and hurts.
+@derive(Copy)
+struct Kind { radius: f32, damage: f32, speed: f32, bounce: f32, breaks: bool }
+
+fn kind(k: u32) -> Kind {
+    match k {
+        0 => Kind { radius: 0.07, damage: 9.0, speed: 1.1, bounce: 0.3, breaks: true },     // mug
+        1 => Kind { radius: 0.12, damage: 10.0, speed: 1.05, bounce: 0.3, breaks: true },   // plate
+        2 => Kind { radius: 0.16, damage: 18.0, speed: 0.85, bounce: 0.35, breaks: false }, // frying pan
+        3 => Kind { radius: 0.12, damage: 9.0, speed: 1.0, bounce: 0.2, breaks: false },    // book
+        4 => Kind { radius: 0.2, damage: 4.0, speed: 0.9, bounce: 0.3, breaks: false },     // cushion
+        5 => Kind { radius: 0.18, damage: 16.0, speed: 0.8, bounce: 0.2, breaks: true },    // lamp
+        6 => Kind { radius: 0.14, damage: 14.0, speed: 0.9, bounce: 0.2, breaks: true },    // vase
+        7 => Kind { radius: 0.15, damage: 20.0, speed: 0.75, bounce: 0.2, breaks: false },  // toaster
+        8 => Kind { radius: 0.14, damage: 15.0, speed: 0.85, bounce: 0.3, breaks: false },  // kettle
+        9 => Kind { radius: 0.11, damage: 6.0, speed: 1.2, bounce: 0.3, breaks: false },    // slipper
+        10 => Kind { radius: 0.09, damage: 6.0, speed: 1.25, bounce: 0.35, breaks: false }, // remote
+        11 => Kind { radius: 0.15, damage: 17.0, speed: 0.8, bounce: 0.2, breaks: true },   // potted plant
+        12 => Kind { radius: 0.14, damage: 15.0, speed: 0.9, bounce: 0.35, breaks: false }, // saucepan
+        13 => Kind { radius: 0.13, damage: 13.0, speed: 1.0, bounce: 0.3, breaks: false },  // rolling pin
+        14 => Kind { radius: 0.13, damage: 5.0, speed: 1.1, bounce: 0.25, breaks: false },  // baguette
+        15 => Kind { radius: 0.11, damage: 14.0, speed: 1.0, bounce: 0.25, breaks: true },  // bottle
+        16 => Kind { radius: 0.13, damage: 11.0, speed: 0.95, bounce: 0.25, breaks: true }, // clock
+        _ => Kind { radius: 0.17, damage: 4.0, speed: 0.95, bounce: 0.4, breaks: false },   // teddy
+    }
+}
+
+const REST: u32 = 0
+const FLYING: u32 = 1
+const HELD: u32 = 2
+const BROKEN: u32 = 3
+
+/// JavaScript reads this layout directly: 18 four-byte fields.
+@derive(Copy, Default)
+@repr(C)
+pub struct Item {
+    kind: u32, state: u32, owner: u32, live: u32,
+    x: f32, y: f32, z: f32,
+    vx: f32, vy: f32, vz: f32,
+    rx: f32, ry: f32, rz: f32,
+    home_x: f32, home_y: f32, home_z: f32,
+    age: f32, power: f32,
+}
+
+@derive(Copy)
+struct Place { kind: u32, x: f32, y: f32, z: f32 }
+
+fn place(kind: u32, x: f32, y: f32, z: f32) -> Place { Place { kind, x, y, z } }
+
+const ITEM_COUNT: u64 = 34
+
+/// Where everything lives before the fight. `y` is the surface under it.
+fn home(i: u64) -> Place {
+    match i {
+        0 => place(4, -5.2, 0.46, 0.8),
+        1 => place(4, -5.2, 0.46, -0.8),
+        2 => place(17, -5.2, 0.46, 0.1),
+        3 => place(10, -3.3, 0.42, 0.35),
+        4 => place(0, -3.5, 0.42, -0.4),
+        5 => place(3, -3.4, 0.42, 0.0),
+        6 => place(5, -5.65, 0.55, 1.75),
+        7 => place(11, -5.65, 0.55, -1.75),
+        8 => place(6, -4.2, 0.55, -4.18),
+        9 => place(16, -2.6, 0.55, -4.18),
+        10 => place(3, -4.4, 1.0, 4.2),
+        11 => place(3, -4.0, 1.0, 4.2),
+        12 => place(6, -3.4, 1.0, 4.2),
+        13 => place(11, -2.8, 1.0, 4.2),
+        14 => place(1, 1.2, 0.76, 0.6),
+        15 => place(1, 1.2, 0.76, -0.6),
+        16 => place(15, 1.5, 0.76, 0.15),
+        17 => place(14, 1.6, 0.76, -0.25),
+        18 => place(0, 1.65, 0.76, 0.75),
+        19 => place(7, 5.6, 0.92, -1.6),
+        20 => place(8, 5.6, 0.92, -0.8),
+        21 => place(13, 5.5, 0.92, 0.1),
+        22 => place(1, 5.55, 0.92, 0.9),
+        23 => place(0, 5.5, 0.92, 1.5),
+        24 => place(15, 5.6, 0.92, 2.0),
+        25 => place(2, 2.7, 0.92, -4.1),
+        26 => place(12, 3.4, 0.92, -4.1),
+        27 => place(1, 4.2, 0.92, -4.1),
+        28 => place(16, 2.2, 0.85, 4.2),
+        29 => place(5, 3.6, 0.85, 4.2),
+        30 => place(11, 2.9, 0.85, 4.2),
+        31 => place(9, -1.7, 0.0, 1.8),
+        32 => place(9, -1.4, 0.0, 1.9),
+        _ => place(9, -0.9, 0.0, -1.9),
+    }
+}
+
+fn put_home(mut it: Item, i: u64) {
+    let p = home(i)
+    let r = kind(p.kind).radius
+    it = Item {
+        kind: p.kind, state: REST,
+        x: p.x, y: p.y + r, z: p.z,
+        home_x: p.x, home_y: p.y + r, home_z: p.z,
+        ry: i.to_f32() * 1.7,
+        ..Item.default()
+    }
+}
+
+/// Push a ball out of a box, reflecting it. Returns the impact speed.
+fn bounce_off(mut it: Item, s: Solid, r: f32, keep: f32) -> f32 {
+    let dx = it.x - s.x
+    let dz = it.z - s.z
+    let mid = (s.y0 + s.y1) / 2.0
+    let hy = (s.y1 - s.y0) / 2.0
+    let dy = it.y - mid
+    let ox = s.hx + r - abs(dx)
+    let oy = hy + r - abs(dy)
+    let oz = s.hz + r - abs(dz)
+    if ox <= 0.0 || oy <= 0.0 || oz <= 0.0 { return 0.0 }
+    // Leave through the face it came in by: the one with least time inside.
+    let tx = ox / high(abs(it.vx), 0.05)
+    let ty = oy / high(abs(it.vy), 0.05)
+    let tz = oz / high(abs(it.vz), 0.05)
+    if ty <= tx && ty <= tz {
+        let side = if dy >= 0.0 { 1.0f32 } else { -1.0f32 }
+        it.y = mid + side * (hy + r)
+        let hit = abs(it.vy)
+        if it.vy * side < 0.0 { it.vy = -it.vy * keep }
+        it.vx *= 0.9
+        it.vz *= 0.9
+        return hit
+    }
+    if tx <= tz {
+        let side = if dx >= 0.0 { 1.0f32 } else { -1.0f32 }
+        it.x = s.x + side * (s.hx + r)
+        let hit = abs(it.vx)
+        if it.vx * side < 0.0 { it.vx = -it.vx * keep }
+        return hit
+    }
+    let side = if dz >= 0.0 { 1.0f32 } else { -1.0f32 }
+    it.z = s.z + side * (s.hz + r)
+    let hit = abs(it.vz)
+    if it.vz * side < 0.0 { it.vz = -it.vz * keep }
+    hit
+}
+
+/// Move one flying item. Returns the hardest knock it took on the way.
+fn fly(mut it: Item, dt: f32) -> f32 {
+    let k = kind(it.kind)
+    let r = k.radius
+    it.vy -= GRAVITY_ITEM * dt
+    it.x += it.vx * dt
+    it.y += it.vy * dt
+    it.z += it.vz * dt
+    it.age += dt
+    let spin = high(abs(it.vx), abs(it.vz)) * 1.4
+    it.rx += spin * dt
+    it.rz += spin * 0.55 * dt
+    let knock = 0.0f32
+    let ex = HALF_X - r
+    let ez = HALF_Z - r
+    if abs(it.x) > ex {
+        knock = high(knock, abs(it.vx))
+        it.vx = -it.vx * k.bounce
+        it.x = clamp(it.x, -ex, ex)
+    }
+    if abs(it.z) > ez {
+        knock = high(knock, abs(it.vz))
+        it.vz = -it.vz * k.bounce
+        it.z = clamp(it.z, -ez, ez)
+    }
+    if it.y > CEILING - r {
+        knock = high(knock, abs(it.vy))
+        it.y = CEILING - r
+        it.vy = -abs(it.vy) * k.bounce
+    }
+    for i in 0..SOLID_COUNT { knock = high(knock, bounce_off(mut it, solid(i), r, k.bounce)) }
+    if it.y < r {
+        knock = high(knock, abs(it.vy))
+        it.y = r
+        it.vy = abs(it.vy) * k.bounce
+        it.vx *= 0.86
+        it.vz *= 0.86
+    }
+    knock
+}
+
+/// Is there a floor or a flat top just under the item?
+fn supported(it: Item) -> bool {
+    let r = kind(it.kind).radius
+    if it.y < r + 0.02 { return true }
+    for i in 0..SOLID_COUNT {
+        let s = solid(i)
+        if abs(it.x - s.x) <= s.hx && abs(it.z - s.z) <= s.hz && abs(it.y - r - s.y1) < 0.02 { return true }
+    }
+    false
+}

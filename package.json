@@ -1,0 +1,7 @@
+{
+  "name": "housefight",
+  "private": true,
+  "type": "commonjs",
+  "scripts": { "build": "sh real/build.sh && sh real/site.sh ../public" },
+  "devDependencies": { "esbuild": "0.28.2", "three": "0.180.0" }
+}

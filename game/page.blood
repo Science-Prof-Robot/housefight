@@ -1,0 +1,62 @@
+namespace housefight
+
+// The only surface JavaScript sees. The page owns the buffers; every rule of
+// the fight runs on this side.
+
+@export("hf_items")
+pub fn item_count() -> u32 { ITEM_COUNT.to_u32() }
+
+@export("hf_new")
+pub fn begin(mut g: [Game], mut people: [Fighter], mut items: [Item], seed: u32, level: u32) {
+    if g.len() == 0 || people.len() != 2 || items.len() != ITEM_COUNT { return }
+    set_up(mut g[0], mut people, mut items, seed, level)
+}
+
+/// Advance by `dt` seconds. `buttons`: 1 jump, 2 attack, 4 grab, 8 guard.
+@export("hf_step")
+pub fn advance(
+    mut g: [Game], mut people: [Fighter], mut items: [Item], mut log: [Event],
+    walk: f32, side: f32, yaw: f32, pitch: f32, buttons: u32, dt: f32,
+) {
+    if g.len() == 0 || people.len() != 2 || items.len() != ITEM_COUNT { return }
+    people[PLAYER].yaw = wrap_angle(yaw)
+    people[PLAYER].pitch = clamp(pitch, -1.4, 1.4)
+    let s = sin(yaw)
+    let c = cos(yaw)
+    let l = high(length(walk, side), 1.0)
+    let want = Intent {
+        x: (-s * walk + c * side) / l,
+        z: (-c * walk - s * side) / l,
+        jump: buttons & 1 != 0,
+        attack: buttons & 2 != 0,
+        grab: buttons & 4 != 0,
+        guard: buttons & 8 != 0,
+    }
+    g[0].events = 0
+    g[0].spare += clamp(dt, 0.0, 0.1)
+    while g[0].spare >= STEP {
+        g[0].spare -= STEP
+        tick(mut g[0], mut people, mut items, mut log, want, STEP)
+    }
+}
+
+/// The item the player would grab now, or 999.
+@export("hf_target")
+pub fn target(people: [Fighter], items: [Item]) -> u32 {
+    if people.len() != 2 { return EMPTY }
+    reachable(people, items, PLAYER)
+}
+
+/// Copy furniture box `i` into `out` as x, z, hx, hz, y0, y1.
+@export("hf_solid")
+pub fn furniture(i: u32, mut out: [f32]) -> u32 {
+    if i.to_u64() >= SOLID_COUNT || out.len() < 6 { return 0 }
+    let s = solid(i.to_u64())
+    out[0] = s.x
+    out[1] = s.z
+    out[2] = s.hx
+    out[3] = s.hz
+    out[4] = s.y0
+    out[5] = s.y1
+    1
+}

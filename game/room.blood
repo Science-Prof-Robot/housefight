@@ -1,0 +1,111 @@
+namespace housefight
+
+const HALF_X: f32 = 6.0
+const HALF_Z: f32 = 4.5
+const CEILING: f32 = 3.0
+
+/// A piece of furniture: a box from `y0` to `y1`. People stand on it or walk
+/// round it; thrown things bounce off it.
+@derive(Copy)
+struct Solid { x: f32, z: f32, hx: f32, hz: f32, y0: f32, y1: f32 }
+
+const SOLID_COUNT: u64 = 14
+
+fn solid(i: u64) -> Solid {
+    match i {
+        0 => Solid { x: -5.25, z: 0.0, hx: 0.55, hz: 1.2, y0: 0.0, y1: 0.46 },     // sofa seat
+        1 => Solid { x: -5.88, z: 0.0, hx: 0.12, hz: 1.2, y0: 0.0, y1: 0.95 },     // sofa back
+        2 => Solid { x: -3.4, z: 0.0, hx: 0.45, hz: 0.8, y0: 0.34, y1: 0.42 },     // coffee table
+        3 => Solid { x: -3.4, z: -4.18, hx: 1.1, hz: 0.28, y0: 0.0, y1: 0.55 },    // television unit
+        4 => Solid { x: -3.6, z: 4.24, hx: 1.1, hz: 0.24, y0: 0.0, y1: 1.0 },      // bookcase
+        5 => Solid { x: 5.65, z: 0.0, hx: 0.35, hz: 2.4, y0: 0.0, y1: 0.92 },      // east counter
+        6 => Solid { x: 5.58, z: 4.05, hx: 0.42, hz: 0.42, y0: 0.0, y1: 1.9 },     // fridge
+        7 => Solid { x: 1.4, z: 0.0, hx: 0.6, hz: 1.1, y0: 0.7, y1: 0.76 },        // dining table
+        8 => Solid { x: 1.4, z: 1.6, hx: 0.2, hz: 0.2, y0: 0.4, y1: 0.46 },        // stool
+        9 => Solid { x: 1.4, z: -1.6, hx: 0.2, hz: 0.2, y0: 0.4, y1: 0.46 },       // stool
+        10 => Solid { x: 3.3, z: -4.15, hx: 1.4, hz: 0.35, y0: 0.0, y1: 0.92 },    // stove counter
+        11 => Solid { x: -5.65, z: 1.75, hx: 0.25, hz: 0.25, y0: 0.0, y1: 0.55 },  // side table
+        12 => Solid { x: -5.65, z: -1.75, hx: 0.25, hz: 0.25, y0: 0.0, y1: 0.55 }, // side table
+        _ => Solid { x: 2.9, z: 4.2, hx: 1.1, hz: 0.3, y0: 0.0, y1: 0.85 },        // sideboard
+    }
+}
+
+const COLS: u64 = 24
+const ROWS: u64 = 18
+const FAR: u32 = 9999
+
+fn col_of(x: f32) -> u64 { clamp((x + HALF_X) * 2.0, 0.0, 23.0).to_u64() }
+
+fn row_of(z: f32) -> u64 { clamp((z + HALF_Z) * 2.0, 0.0, 17.0).to_u64() }
+
+fn cell_x(c: u64) -> f32 { c.to_f32() * 0.5 + 0.25 - HALF_X }
+
+fn cell_z(r: u64) -> f32 { r.to_f32() * 0.5 + 0.25 - HALF_Z }
+
+/// Can someone stand on the floor at (x, z)?
+fn walkable(x: f32, z: f32) -> bool {
+    if abs(x) > HALF_X - 0.2 || abs(z) > HALF_Z - 0.2 { return false }
+    for i in 0..SOLID_COUNT {
+        let s = solid(i)
+        if abs(x - s.x) < s.hx + 0.24 && abs(z - s.z) < s.hz + 0.24 { return false }
+    }
+    true
+}
+
+/// Which way to walk from (x, z) to come within `reach` of the goal, going
+/// round the furniture. A flood fill from the goal over half-metre cells.
+fn route(x: f32, z: f32, gx: f32, gz: f32, reach: f32) -> (f32, f32) {
+    let dist = Vec.filled<u32>(COLS * ROWS, FAR)
+    let open = Vec.filled<bool>(COLS * ROWS, false)
+    let queue = Vec.with_capacity<u64>(COLS * ROWS)
+    for r in 0..ROWS {
+        for c in 0..COLS {
+            let i = r * COLS + c
+            let px = cell_x(c)
+            let pz = cell_z(r)
+            open[i] = walkable(px, pz)
+            if open[i] && length(px - gx, pz - gz) < reach {
+                dist[i] = 0
+                queue.push(i)
+            }
+        }
+    }
+    let head: u64 = 0
+    while head < queue.len() {
+        let i = queue[head]
+        head += 1
+        let d = dist[i] + 1
+        let c = i % COLS
+        let r = i / COLS
+        if c > 0 && open[i - 1] && dist[i - 1] > d { dist[i - 1] = d; queue.push(i - 1) }
+        if c + 1 < COLS && open[i + 1] && dist[i + 1] > d { dist[i + 1] = d; queue.push(i + 1) }
+        if r > 0 && open[i - COLS] && dist[i - COLS] > d { dist[i - COLS] = d; queue.push(i - COLS) }
+        if r + 1 < ROWS && open[i + COLS] && dist[i + COLS] > d { dist[i + COLS] = d; queue.push(i + COLS) }
+    }
+    let c0 = col_of(x)
+    let r0 = row_of(z)
+    let best: u32 = FAR
+    let near = 99.0f32
+    let tx = gx
+    let tz = gz
+    for r in 0..ROWS {
+        for c in 0..COLS {
+            if c + 1 < c0 || c > c0 + 1 || r + 1 < r0 || r > r0 + 1 { continue }
+            if c == c0 && r == r0 { continue }
+            // Never cut across the corner of a cupboard.
+            if c != c0 && r != r0 && (!open[r0 * COLS + c] || !open[r * COLS + c0]) { continue }
+            let d = dist[r * COLS + c]
+            let away = length(cell_x(c) - x, cell_z(r) - z)
+            if d < best || (d == best && d != FAR && away < near) {
+                best = d
+                near = away
+                tx = cell_x(c)
+                tz = cell_z(r)
+            }
+        }
+    }
+    let dx = tx - x
+    let dz = tz - z
+    let l = high(length(dx, dz), 0.001)
+    (dx / l, dz / l)
+}

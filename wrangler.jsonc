@@ -1,0 +1,6 @@
+{
+  // Static files only: no server code.
+  "name": "housefight",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}
