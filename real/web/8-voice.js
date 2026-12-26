@@ -17,6 +17,10 @@ function unpack() {
   }))
 }
 { const start = wake; wake = () => { start(); unpack(); hum() } }
+// Starting sound can hold the page up for half a second, so do it behind the menu. It stays
+// silent until the first click or key, as browsers require.
+setTimeout(() => wake(), 300)
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => ac?.resume?.(), { once: true, capture: true })
 function hum() { if (humming || !clips.room) return; humming = ac.createBufferSource(); const g = ac.createGain(); g.gain.value = .12; humming.buffer = clips.room.buf; humming.loop = true; humming.connect(g).connect(out); humming.start(ac.currentTime) }
 /** Play a clip, from a spot in the room if one is given. False when it is not loaded. */
 function clip(k, vol = 1, at3 = null, speed = 1) {
